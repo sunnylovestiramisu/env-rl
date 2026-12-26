@@ -814,7 +814,8 @@ errors from derived-template quotas and template deletion behave as follows:
   `ate-env-api` waits up to 30 s per call and returns
   `UNAVAILABLE` (`derived template "<name>" is being deleted; try again`). `Client.create` sends no
   per-call gRPC deadline. `acquire` retries `UNAVAILABLE` across up to 4 attempts with 0.05 s,
-  0.10 s, and 0.15 s backoff between attempts, so one `acquire` can wait across four 30 s server
+  0.10 s, and 0.15 s backoff between attempts, whatever the message says (an `UNAVAILABLE`
+  containing `already exists` is not a created actor), so one `acquire` can wait across four 30 s server
   waits (about 2 minutes, 120.3 s plus RPC overhead). The default `acquire_timeout_s` (180 s) covers
   all 4 waits. A later succeeding attempt returns the sandbox. After 4 failures, `acquire` raises
   `SandboxStartError` (`retryable=True`, server message preserved, `__cause__` set to the last

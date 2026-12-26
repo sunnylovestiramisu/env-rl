@@ -726,9 +726,10 @@ User-visible changes. GitHub release notes are generated from the merged pull re
   `retryable=False`, and stop queued warm creates in that call (checked before the store/feature
   check so template or atespace names containing `labels` stay non-retryable). Both classify as
   `(tier1_before_episode, other)` under `AC-26`. Start failures carrying `ate-env-start-failure`,
-  store/feature refusals, missing-template and `TG-44` direct-name-gone errors, and `UNAVAILABLE`
-  handling stay unchanged: `acquire` retries `UNAVAILABLE` across up to 4 attempts (up to four 30 s
-  server waits, about 2 minutes, within `timeout_s`, default 180 s) and records 4 failures as
+  store/feature refusals, and missing-template and `TG-44` direct-name-gone errors stay unchanged.
+  `acquire` retries `UNAVAILABLE` across up to 4 attempts (up to four 30 s server waits, about 2
+  minutes, within `timeout_s`, default 180 s) whatever its message (an `UNAVAILABLE` whose message
+  contains `already exists` no longer counts as a created actor) and records 4 failures as
   `(tier1_before_episode, transport_error)` against `infra_fault_rate`, while `warm_pool` logs and
   skips after one attempt per replica. `clients/python/README.md` and `docs/deployment.md` document
   this behavior (docs/plans/ate-env-api/template-gc.md PR 7, `FL-111` to `FL-114`, #44).

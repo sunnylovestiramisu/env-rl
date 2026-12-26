@@ -1432,7 +1432,9 @@ class SubstrateBackendDriver(BackendDriver):
         being deleted, where the server waits up to 30 s per call), a cold
         create sends no per-call gRPC deadline and retries up to 4 attempts
         with 0.05 s, 0.10 s, and 0.15 s backoff (about 2 minutes across four
-        30 s server waits), bounded by ``timeout_s`` (default 180 s, FL-112).
+        30 s server waits), bounded by ``timeout_s`` (default 180 s, FL-112),
+        whatever the message says (an ``"already exists"`` in an
+        ``UNAVAILABLE`` message is not taken as a created actor).
         After 4 failures it raises a retryable ``SandboxStartError`` chained
         to the last ``RpcError`` (classified as ``transport_error`` before the
         episode). An earlier positive ``timeout_s`` expiry raises
@@ -1789,7 +1791,16 @@ class SubstrateBackendDriver(BackendDriver):
                                         retryable=False,
                                     ) from e
                                 last_err = e
-                                if "already exists" in str(e).lower():
+                                # UNAVAILABLE always retries, whatever its message:
+                                # the server created nothing, so an "already exists"
+                                # in its text is not a success (FL-112).
+                                if (
+                                    not (
+                                        isinstance(e, RpcError)
+                                        and e.code == grpc.StatusCode.UNAVAILABLE
+                                    )
+                                    and "already exists" in str(e).lower()
+                                ):
                                     last_err = None
                                     break
                                 if attempt < 3:

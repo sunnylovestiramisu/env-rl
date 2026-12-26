@@ -1009,6 +1009,46 @@ async def test_fl112_deleting_unavailable_shorter_timeout_is_create_timeout(
     assert fake_client.deleted == [fake_client.creates[0]]
 
 
+async def test_fl112_unavailable_with_already_exists_text_still_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FL-112: UNAVAILABLE saying "already exists" retries 4 times and never counts as created."""
+    aio = _AsyncioProxy()
+    monkeypatch.setattr(substrate, "asyncio", aio)
+    subphases = _spy_subphases(monkeypatch)
+    msg = "record already exists; backing service unavailable"
+    raised: list[RpcError] = []
+
+    async def _on_create(_actor_id: str, idx: int, _kwargs: dict[str, Any]) -> None:
+        err = RpcError(f"{msg} (attempt {idx})", code=grpc.StatusCode.UNAVAILABLE)
+        raised.append(err)
+        raise err
+
+    fake_client = _ScriptedClient(_on_create)
+    driver = SubstrateBackendDriver(client=fake_client)
+    with pytest.raises(SandboxStartError) as exc_info:
+        await driver.acquire_async("ate-env-base", "run-1", rootfs_image=IMG)
+
+    exc = exc_info.value
+    assert len(fake_client.creates) == 4
+    assert len(set(fake_client.creates)) == 1
+    assert aio.sleeps == pytest.approx([0.05, 0.10, 0.15])
+    assert exc.retryable is True
+    assert exc.reason is None
+    assert exc.__cause__ is raised[-1]
+    assert f"{msg} (attempt 4)" in str(exc)
+    assert classify_fault(exc, FAULT_PHASE_BEFORE_EPISODE) == (
+        FAULT_TIER_BEFORE_EPISODE,
+        FAULT_CAT_TRANSPORT_ERROR,
+    )
+    assert [(p, st, src) for p, _, st, src in _wire_claims(subphases)] == [
+        ("wire_claim", "error", "cold_create")
+    ]
+    assert driver._owned_actors == {}
+    assert driver._inflight_cold_creates == 0
+    assert fake_client.live == set()
+
+
 async def test_fl112_deleting_unavailable_warm_pool_logs_and_skips(
     fake_stack, caplog: pytest.LogCaptureFixture
 ) -> None:
